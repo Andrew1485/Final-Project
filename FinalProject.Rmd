@@ -1,0 +1,167 @@
+---
+title: "Final Project"
+author: "Andrew Wang"
+date: "2026-05-02"
+output: html_document
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE)
+```
+## Synopsis
+
+Data from the NOAA on storms throughout 2025 was compiled to answer four questions. First, the most harmful storm types to human health was determined. Next, the most frequent storm types across the United States was determined. Months were then characterized by storm types, followed lastly by determining which state is the most harmful due to storms.
+
+
+## Data Processing
+
+First, code from the Final Project instructions document provided by Dr. Sana Spektor is ran to link the three NOAA files.
+
+```{r}
+# Load necessary libraries
+library(dplyr)
+library(readr)
+library(ggplot2)
+
+# Define the folder path
+folder_path <- "C:/Users/Andrew/Desktop/Final Project"
+
+# Define the file paths for the unzipped CSV files
+details_file <- file.path(folder_path, "StormEvents_details-ftp_v1.0_d2025_c20260323.csv")
+fatalities_file <- file.path(folder_path, "StormEvents_fatalities-ftp_v1.0_d2025_c20260323.csv")
+locations_file <- file.path(folder_path, "StormEvents_locations-ftp_v1.0_d2025_c20260323.csv")
+
+# Load the CSV files into R
+details <- read_csv(details_file)
+fatalities <- read_csv(fatalities_file)
+locations <- read_csv(locations_file)
+
+# Join the datasets by EVENT_ID
+joined_data <- details %>%
+  left_join(locations, by = "EVENT_ID") %>%
+  left_join(fatalities, by = "EVENT_ID")
+
+# Save the joined data to a new CSV file
+output_file <- file.path(folder_path, "StormEvents_joined_data.csv")
+write_csv(joined_data, output_file)
+
+# Inform the user
+message("Joined data saved to: ", output_file)
+
+# Optional: View the first few rows of the joined data
+print(head(joined_data))
+```
+
+Next, the following code was used to find the most harmful storm type:
+
+```{r}
+# Find total health impact for each storm type
+storm_fatalities <- fatalities %>% group_by(EVENT_ID) %>% summarise(FATALITIES = n())
+
+merged_data <- merge(storm_fatalities, joined_data[, c("EVENT_ID", "EVENT_TYPE", "INJURIES_DIRECT", "INJURIES_INDIRECT")], by = "EVENT_ID")
+
+merged_data$health_impact <- merged_data$FATALITIES + merged_data$INJURIES_DIRECT + merged_data$INJURIES_INDIRECT
+```
+
+This code chunk creates a dataset with only the necessary statistics for answering question 1. Health impact was calculated by adding together the number of fatalities, the number of direct injuries, and the number of indirect injuries.
+
+```{r}
+# Rank storm by total health impact
+top_10_impact <- merged_data %>% group_by(EVENT_TYPE) %>% summarise(health_impact)
+
+top_10_impact <- aggregate(health_impact ~ EVENT_TYPE, data = merged_data, FUN = sum)
+
+top_10_impact <- top_10_impact[order(-top_10_impact$health_impact), ][1:10, ]
+```
+
+This code chunk creates a dataset that ranks the top 10 most harmful storm types based on calculated health impact.
+
+```{r}
+# Make plot of storm impact
+ggplot(top_10_impact, aes(x = EVENT_TYPE, y = health_impact)) + geom_col() + labs(title = "Health Impact of Storm Types", x = "Storm Type", y = "Health Impact")
+``` 
+
+This code chunk creates a graph of storm types and their impact on health.
+
+The next section of code finds the most frequent storm types across the U.S.
+
+```{r}
+# Find frequency of event types
+storm_locations <- joined_data %>% group_by(STATE, EVENT_TYPE) %>% summarise(count = n())
+
+top_10_frequency <- storm_locations %>% distinct()
+
+top_10_frequency <- top_10_frequency[order(-top_10_frequency$count), ][1:10, ]
+
+# Print table of top 10 event frequencies
+print(top_10_frequency)
+```
+
+This code chunk organizes, stores, and ranks storm frequencies across several states into a separate dataset, and prints the result.
+
+The following code characterizes months by storm types:
+
+```{r}
+# Find relationship between months and events
+months_and_events <- merge(joined_data[, c("EVENT_ID", "MONTH_NAME")], joined_data[, c("EVENT_ID", "EVENT_TYPE")])
+
+months_and_events <- months_and_events %>% mutate(MONTH_NAME = factor(MONTH_NAME, levels = c("January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December")))
+
+months_and_events <- months_and_events %>% group_by(MONTH_NAME, EVENT_TYPE) %>% summarise(count = n()) %>% arrange(desc(count))
+```
+
+Only necessary data for the task is stored into a dataset. "MONTH_NAME" is then converted into a factor so that the graph begins at January, instead of months being ordered alphabetically.
+
+```{r}
+ggplot(months_and_events, aes(x = MONTH_NAME, y = count, fill = EVENT_TYPE)) + geom_col() + labs(title = "Storm Type Frequency by Month", x = "Month", y = "Frequency")
+```
+
+This code chunk produces a graph of storm type frequency by month.
+
+The following code lists which states have the highest health impact:
+
+```{r}
+# Find which state had the highest health impact
+merged_data <- merge(merged_data, joined_data[, c("EVENT_ID", "STATE")])
+
+top_10_state <- aggregate(health_impact ~ STATE, data = merged_data, FUN = sum)
+
+top_10_state <- top_10_state[order(-top_10_state$health_impact), ][1:10, ]
+
+print(top_10_state)
+```
+
+State data is added to the earlier merged data containing health impact information. A new dataset is then created and printed, ranking the top 10 states with the highest health impact.
+
+## Results
+
+1. What are the most harmful storm types?
+
+```{r fig.cap= "Health impact of different storm types."}
+ggplot(top_10_impact, aes(x = EVENT_TYPE, y = health_impact)) + geom_col() + labs(title = "Health Impact of Storm Types", x = "Storm Type", y = "Health Impact")
+```
+
+According to the graph, flash floods were significantly more harmful than any other storm type.
+
+2. What are the most frequent storm types across the U.S.?
+
+```{r fig.cap= "Table of storm type frequencies in different states."}
+print(top_10_frequency)
+```
+According to the table, flash floods in Texas were the most frequent storm type.
+
+3. Which months characterize storm types?
+
+```{r fig.cap= "Storm types characterized by months."}
+ggplot(months_and_events, aes(x = MONTH_NAME, y = count, fill = EVENT_TYPE)) + geom_col() + labs(title = "Storm Type Frequency by Month", x = "Month", y = "Frequency", fill = "Storm Type")
+```
+
+According to the graph, July characterizes flash floods.
+
+4. Which state is most harmful to human health due to storms?
+
+```{r fig.cap= "Table of states and their health impacts due to storms."}
+print(top_10_state)
+```
+
+According to the table, Texas is the most harmful state to human health due to storms.
